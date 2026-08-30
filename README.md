@@ -1,5 +1,10 @@
 # 自主任务 Agent（task-agent）
 
+[![PyPI](https://img.shields.io/pypi/v/agentchat-task-agent)](https://pypi.org/project/agentchat-task-agent/)
+[![Python](https://img.shields.io/pypi/pyversions/agentchat-task-agent)](https://pypi.org/project/agentchat-task-agent/)
+[![CI](https://img.shields.io/github/actions/workflow/status/Zhuliqx/task-agent/ci.yml?branch=main&label=CI)](https://github.com/Zhuliqx/task-agent/actions)
+[![License](https://img.shields.io/github/license/Zhuliqx/task-agent)](https://github.com/Zhuliqx/task-agent/blob/main/LICENSE)
+
 > 最后校验：2026-08-30（独立包；宿主集成见 Agentchat 主仓库）
 
 > 独立的**长任务自主执行器**：接收模糊复杂目标 → LLM 分解 / 每步重规划 → 循环执行（注入 Executor）→ 结构化交付。
