@@ -35,3 +35,7 @@
 
 改动后：`pyproject.toml` bump 版本 → 更新本文件 → `python -m build` → 上传对应仓库
 （TestPyPI 先测，正式 PyPI 用项目级令牌）。
+
+正式发布 PyPI 后：Agentchat 主仓库 `backend/requirements.txt` 依赖改为
+`agentchat-task-agent>=0.1.0`；发布动作可打 `v*` 标签触发
+`.github/workflows/publish.yml`（需配置 `PYPI_API_TOKEN` secret）。

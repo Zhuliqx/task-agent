@@ -27,11 +27,10 @@
 ## 安装
 
 ```bash
-pip install -e task-agent              # 本地路径依赖（仓库内目录）
-# 或
 pip install agentchat-task-agent       # 从 PyPI 安装（发行名）
-# 或
 pip install 'agentchat-task-agent[all]'  # openai + observability（Langfuse）
+# 仓库内开发：
+pip install -e .                       # 或 pip install -e <仓库路径>
 ```
 
 ## 快速体验（离线 demo，无需 API key）
@@ -120,15 +119,17 @@ agent = build_agent(..., on_event=langfuse_event_sink())  # 需 task-agent[obser
 
 ## 发布到 PyPI
 
-变更记录见 [CHANGELOG](CHANGELOG.md)。
+变更记录见 [CHANGELOG](https://github.com/Zhuliqx/task-agent/blob/main/CHANGELOG.md)。
 
 ```bash
-cd task-agent
 python -m build
-python -m twine upload --repository testpypi dist/*     # 先发 test-PyPI
+python -m twine upload --repository testpypi dist/*   # 先发 TestPyPI 验证
+python -m twine upload dist/*                         # 正式 PyPI（项目级令牌）
 ```
 
 发行名 `agentchat-task-agent`（import 名 `task_agent`，CLI 命令 `task-agent`）。
+打 `v*` 标签可触发 CI 自动发布（需在仓库 Secrets 配置 `PYPI_API_TOKEN`，见
+`.github/workflows/publish.yml`）。
 
 ## 事件回调（过程可见）
 
