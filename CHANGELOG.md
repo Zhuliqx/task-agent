@@ -2,7 +2,7 @@
 
 ## 0.1.0（2026-08-30）
 
-首个可安装版本（已发布 TestPyPI：`agentchat-task-agent`）。
+首个可安装版本（已发布 TestPyPI 与正式 PyPI：`agentchat-task-agent`，2026-08-30）。
 
 **引擎**
 - fixed / replan 双模式；plan → execute → check → verify → final 节点流
