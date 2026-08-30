@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1（2026-08-30）
+
+- README 增加 PyPI / Python / CI / License 徽章；安装与发布章节适配 PyPI 渲染
+- 新增 PEP 561 `py.typed` 类型标记（`[tool.setuptools.package-data]` 已配置）
+- 新增 `.github/workflows/publish.yml`：打 `v*` 标签自动构建并发布 PyPI
+  （未配置 `PYPI_API_TOKEN` 时跳过发布，不失败）
+- 首次验证「标签 → 自动发布」全链路（本版本由 CI 自动发布）
+
 ## 0.1.0（2026-08-30）
 
 首个可安装版本（已发布 TestPyPI 与正式 PyPI：`agentchat-task-agent`，2026-08-30）。
