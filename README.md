@@ -1,6 +1,6 @@
 # 自主任务 Agent（task-agent）
 
-> 最后校验：2026-08-29（独立包实现；宿主集成见 [docs/AGENT_TASK.md](../docs/AGENT_TASK.md)）
+> 最后校验：2026-08-30（独立包；宿主集成见 Agentchat 主仓库）
 
 > 独立的**长任务自主执行器**：接收模糊复杂目标 → LLM 分解 / 每步重规划 → 循环执行（注入 Executor）→ 结构化交付。
 > 零业务依赖的独立 Python 包；宿主应用通过适配器注入 LLM / Checkpointer / 每步执行器。
@@ -159,8 +159,8 @@ python benchmarks/bench_task_agent.py --llm openai --judge --out results/bench.j
 `--llm openai`（配 `TASK_AGENT_OPENAI_API_KEY`）；`--judge` 开启 LLM-judge 质量评估
 （目标达成度 / 信息完整性 / 幻觉，0-1，见 `src/task_agent/judge.py`）。容错通过混沌测试验证
 （`tests/test_resilience.py`：执行器随机失败 / 永久失败 / LLM 永久失败均能收敛交付）。
-宿主侧评估：`python scripts/eval_task_agent.py`（真实 LLM + judge，串行执行；
-注意宿主 supervisor 全链路受上游偶发空响应影响，结果建议多轮重跑取稳态）。
+宿主侧评估（真实 LLM + judge）位于 Agentchat 主仓库的 `backend/scripts/eval_task_agent.py`，
+本仓库用 `python benchmarks/bench_task_agent.py --llm openai --judge` 做等价质量评估。
 
 ### 实测快照（真实 LLM：DeepSeek-chat，3 自包含任务 × 2 轮，2026-08-29）
 
@@ -205,7 +205,9 @@ cd task-agent && pytest -q
 覆盖：解析 / 路由 / HITL（含无 checkpointer 降级）/ verify / error_handler / 执行节点 /
 默认执行器 / Time Travel / fixed 全流程 / demo 离线全流程 / 容错混沌注入 / findings 压缩 / 事件流。
 
-## 与宿主应用的关系
+## 宿主集成（Agentchat 主仓库）
 
-本包不依赖任何宿主代码；主项目（Agentchat）通过 `backend/app/agents/task_agent_adapter.py`
-注入 LLM / Checkpointer / `run_agent` 执行器，继续在 `/api/agent-tasks/*` 提供 API。
+本包零业务依赖、可独立使用；作为 Agentchat 平台的"项目 2"，宿主通过适配器注入
+LLM / Checkpointer / 执行器，并提供 `/api/agent-tasks/run`、`/api/agent-tasks/run/stream`（SSE）、
+`/api/agent-tasks/history`、`/api/agent-tasks/confirm` 等 API。宿主仓库地址：
+`https://github.com/<USER>/<MAIN_REPO>`（推主仓库后替换为真实地址）。

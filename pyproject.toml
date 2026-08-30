@@ -24,6 +24,7 @@ dependencies = [
 openai = ["openai>=1.0"]
 observability = ["langfuse>=3.0"]
 all = ["openai>=1.0", "langfuse>=3.0"]
+dev = ["pytest>=8", "ruff>=0.4", "pyright>=1.1"]
 
 [project.scripts]
 task-agent = "task_agent.cli:main"
