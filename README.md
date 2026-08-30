@@ -210,4 +210,4 @@ cd task-agent && pytest -q
 本包零业务依赖、可独立使用；作为 Agentchat 平台的"项目 2"，宿主通过适配器注入
 LLM / Checkpointer / 执行器，并提供 `/api/agent-tasks/run`、`/api/agent-tasks/run/stream`（SSE）、
 `/api/agent-tasks/history`、`/api/agent-tasks/confirm` 等 API。宿主仓库地址：
-`https://github.com/<USER>/<MAIN_REPO>`（推主仓库后替换为真实地址）。
+`https://github.com/Zhuliqx/Agentchat`。

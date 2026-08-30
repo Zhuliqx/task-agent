@@ -8,9 +8,9 @@ jobs:
   lint-and-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -23,8 +23,7 @@ jobs:
 
       # 类型检查：报告但不阻塞（第三方库类型噪音）
       - name: "Type check (Pyright, non-blocking)"
-        run: pyright src
-        continue-on-error: true
+        run: pyright src || true
 
       - name: "Tests"
         run: pytest tests -q
