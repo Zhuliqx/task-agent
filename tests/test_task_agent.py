@@ -464,3 +464,64 @@ def test_demo_flow_offline():
     assert result.get("final_answer")
     assert "2020" in result["final_answer"]
     assert len(result.get("findings") or []) >= 2
+
+
+def test_replan_empty_llm_response_is_not_premature_done():
+    """LLM 连续空响应后给出合法动作：不应被当作“没有下一步”提前结束。"""
+    llm = _SequenceLLM(
+        "", "", '{"next_action": "计算", "expected_source": "code"}'
+    )
+    nodes = _nodes(llm=llm)
+    out = asyncio.run(
+        nodes["replan_node"]({"goal": "计算 12 和 18 的最小公倍数", "findings": []})
+    )
+    assert out.get("current_action") == "计算"
+    assert not out.get("done", False)
+
+
+def test_replan_persistently_empty_falls_back_to_done():
+    """LLM 持续空响应（重试耗尽）才按“无下一步”结束。"""
+    llm = _SequenceLLM("", "", "")
+    nodes = _nodes(llm=llm)
+    out = asyncio.run(nodes["replan_node"]({"goal": "目标", "findings": []}))
+    assert out.get("done") is True
+    assert not out.get("current_action")
+
+
+def test_replan_unparseable_then_valid_action():
+    """非 JSON 输出不应被当作“没有下一步”：重试一次后解析出动作。"""
+    llm = _SequenceLLM("抱歉，我无法完成该任务。", '{"next_action": "计算", "expected_source": "code"}')
+    nodes = _nodes(llm=llm)
+    out = asyncio.run(
+        nodes["replan_node"]({"goal": "计算 12 和 18 的最小公倍数", "findings": []})
+    )
+    assert out.get("current_action") == "计算"
+    assert not out.get("done", False)
+
+
+def test_replan_persistently_unparseable_falls_back_to_done():
+    """持续非 JSON 输出（重试耗尽）才按“无下一步”结束。"""
+    llm = _SequenceLLM("抱歉，我无法完成该任务。", "无法解析")
+    nodes = _nodes(llm=llm)
+    out = asyncio.run(nodes["replan_node"]({"goal": "目标", "findings": []}))
+    assert out.get("done") is True
+    assert not out.get("current_action")
+
+
+def test_replan_emits_plan_then_replan():
+    """首次进入 replan 节点发 "plan"（初始规划），后续轮次才发 "replan"。"""
+    events: list[tuple[str, dict]] = []
+    llm = _SequenceLLM(
+        '{"next_action": "步骤一", "expected_source": "default"}',
+        '{"next_action": "步骤二", "expected_source": "default"}',
+    )
+    runtime = Runtime(
+        config=TaskAgentConfig(),
+        llm_factory=lambda: llm,
+        executor=_FakeExecutor(),
+        on_event=lambda kind, data: events.append((kind, data)),
+    )
+    nodes = make_nodes(runtime)
+    asyncio.run(nodes["replan_node"]({"goal": "目标", "findings": [], "step": 0}))
+    asyncio.run(nodes["replan_node"]({"goal": "目标", "findings": [], "step": 1}))
+    assert [k for k, _ in events] == ["plan", "replan"]

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agentchat-task-agent"
-version = "0.1.1"
+version = "0.1.2"
 description = "自主任务 Agent：面向模糊长目标的多步自主执行引擎（LangGraph），零业务依赖"
 readme = "README.md"
 license = "MIT"

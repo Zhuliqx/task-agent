@@ -127,8 +127,13 @@ def make_nodes(runtime: Runtime) -> dict[str, Node]:
         goal = state["goal"]
         findings = state.get("findings") or []
         mem = await _memory_ctx(runtime, goal)
-        action, source = _parse_next_action(
-            await llm_text(
+        # 首次进入（step=0）语义上是初始规划，发 "plan"；后续才发 "replan"
+        kind = "replan" if int(state.get("step") or 0) > 0 else "plan"
+        # 解析不到下一步动作时重试（覆盖空响应与非 JSON 输出），
+        # 避免上游 LLM 偶发异常被误判为"任务已完成"而提前结束。
+        action, source = "", "default"
+        for _ in range(config.replan_retries + 1):
+            raw = await llm_text(
                 runtime.llm_factory(),
                 REPLAN_PROMPT.format(
                     goal=goal,
@@ -136,12 +141,14 @@ def make_nodes(runtime: Runtime) -> dict[str, Node]:
                     memory=mem,
                 ),
             )
-        )
+            action, source = _parse_next_action(raw)
+            if action:
+                break
         if not action:
             # 无下一步 → 视为可完成
-            runtime.emit("replan", {"action": "", "source": source})
+            runtime.emit(kind, {"action": "", "source": source})
             return {"current_action": "", "done": True, "retries": 0}
-        runtime.emit("replan", {"action": action, "source": source})
+        runtime.emit(kind, {"action": action, "source": source})
         return {"current_action": action, "expected_source": source, "retries": 0}
 
     async def execute_action_node(state: dict) -> dict:
