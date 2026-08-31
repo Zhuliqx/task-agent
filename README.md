@@ -29,6 +29,22 @@
 | 工具调用执行器 | `ToolCallingExecutor` + 内置 calculator/time/random（零依赖） |
 | 跨任务记忆 | 任务结论沉淀与召回（`InMemoryMemory` 或宿主实现 `TaskMemory`） |
 
+## 运行逻辑
+
+```mermaid
+flowchart LR
+    S([目标]) --> R[replan]
+    R -->|无下一步| F[final]
+    R --> C{人工确认}
+    C --> E[execute]
+    E --> V{verify 自检}
+    V -->|重试| E
+    V --> K{check}
+    K -->|未完成| R
+    K -->|完成| F
+    F --> D([final_answer])
+```
+
 ## 安装
 
 ```bash
