@@ -12,8 +12,9 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Coroutine
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable
+from typing import Any, Callable
 
 from langgraph.types import interrupt
 
@@ -48,7 +49,7 @@ class Runtime:
             self.on_event(kind, data or {})
 
 
-Node = Callable[[dict], Awaitable[dict]]
+Node = Callable[[dict], Coroutine[Any, Any, dict]]
 
 
 def make_nodes(runtime: Runtime) -> dict[str, Node]:

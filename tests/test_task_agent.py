@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import asyncio
 from types import SimpleNamespace
+from typing import cast
 
+from langgraph.errors import NodeError
 from langgraph.types import Command
 
 from task_agent import nodes as nodes_mod
@@ -68,7 +70,7 @@ class _FakeExecutor:
 
 def _runtime(
     config: TaskAgentConfig | None = None,
-    llm: _LLM | None = None,
+    llm: _LLM | _SequenceLLM | None = None,
     executor: _FakeExecutor | None = None,
 ) -> Runtime:
     return Runtime(
@@ -80,7 +82,7 @@ def _runtime(
 
 def _nodes(
     config: TaskAgentConfig | None = None,
-    llm: _LLM | None = None,
+    llm: _LLM | _SequenceLLM | None = None,
     executor: _FakeExecutor | None = None,
 ) -> dict:
     return make_nodes(_runtime(config, llm, executor))
@@ -367,32 +369,37 @@ def test_execute_action_empty_advances_step():
 
 
 def test_err_plan_returns_command():
-    c = _err_plan({"goal": "总结公司"}, None)
+    c = _err_plan({"goal": "总结公司"}, cast(NodeError, None))
     assert isinstance(c, Command) and c.goto == "execute"
+    assert c.update is not None
     assert c.update["plan"][0]["desc"] == "请直接回答：总结公司"
     assert c.update["current_idx"] == 0
 
 
 def test_err_replan_returns_command():
-    c = _err_replan({"goal": "g"}, None)
+    c = _err_replan({"goal": "g"}, cast(NodeError, None))
     assert isinstance(c, Command) and c.goto == "final"
+    assert c.update is not None
     assert c.update["done"] is True and c.update["current_action"] == ""
 
 
 def test_err_check_returns_command():
-    c = _err_check({}, None)
+    c = _err_check({}, cast(NodeError, None))
+    assert c.update is not None
     assert isinstance(c, Command) and c.goto == "final" and c.update["done"] is True
 
 
 def test_err_final_returns_command():
-    c = _err_final({}, None)
+    c = _err_final({}, cast(NodeError, None))
     assert isinstance(c, Command) and c.goto == "__end__"  # langgraph.graph.END
+    assert c.update is not None
     assert c.update["final_answer"]
 
 
 def test_err_verify_returns_command():
-    c = _err_verify({"retries": 3}, None)
+    c = _err_verify({"retries": 3}, cast(NodeError, None))
     assert isinstance(c, Command) and c.goto == "check"
+    assert c.update is not None
     assert c.update["should_retry"] is False and c.update["retries"] == 3
 
 

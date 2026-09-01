@@ -26,6 +26,7 @@ from task_agent.config import TaskAgentConfig
 from task_agent.demo import _OpenAICompatLLM
 from task_agent.graph import build_agent
 from task_agent.judge import judge_task
+from task_agent.llm import LLMFactory
 
 # 示例任务（自包含，不依赖外部知识）：真实 LLM 与离线 FakeLLM 均可作答
 TASKS: list[dict] = [
@@ -100,11 +101,12 @@ def _rule_judge(task: dict, answer: str) -> dict:
 
 def _run_metrics(mode: str, runs: int, llm_kind: str, use_judge: bool = False) -> dict:
     """跑单模式：每个任务 × runs 轮，用事件回调统计步数/重试。"""
-    openai_llm = _OpenAICompatLLM() if llm_kind == "openai" else None
     rows: list[dict] = []
     for task in TASKS:
         for _ in range(runs):
+            llm_factory: LLMFactory
             if llm_kind == "openai":
+                openai_llm = _OpenAICompatLLM()
                 llm_factory = lambda: openai_llm
             else:
                 scripted = _ScriptedLLM(TASKS)

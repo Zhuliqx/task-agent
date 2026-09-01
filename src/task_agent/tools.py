@@ -1,4 +1,4 @@
-"""工具调用执行器与内置纯计算工具（零第三方依赖）。"""
+"""工具调用执行器与内置纯计算工具"""
 from __future__ import annotations
 
 import ast
@@ -7,7 +7,7 @@ import operator
 import random
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Callable
+from typing import Any, Callable, cast
 
 from task_agent.executor import ExecuteRequest, StepResult
 from task_agent.llm import LLMFactory, llm_text
@@ -17,7 +17,7 @@ from task_agent.prompts import TOOLCALL_PROMPT
 
 @dataclass(frozen=True)
 class Tool:
-    """工具声明：name / description / 参数说明（JSON Schema 子集，零依赖）。"""
+    """工具声明：name / description / 参数说明 / 执行函数。"""
 
     name: str
     description: str
@@ -143,7 +143,10 @@ class ToolCallingExecutor:
                 return StepResult(
                     answer=f"工具不存在：{name or '空'}（可用：{', '.join(self._tools)}）"
                 )
-            args = data.get("args") if isinstance(data.get("args"), dict) else {}
+            raw_args = data.get("args")
+            args: dict[str, Any] = (
+                cast(dict[str, Any], raw_args) if isinstance(raw_args, dict) else {}
+            )
             try:
                 result = tool.func(**args)
                 if inspect.isawaitable(result):

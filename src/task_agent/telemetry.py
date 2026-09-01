@@ -33,7 +33,7 @@ def langfuse_event_sink() -> EventSink:
                 if lf.get_current_observation_id() is None:
                     return  # 无活动 trace 上下文，跳过以避免 Langfuse 噪音日志
                 with lf.start_as_current_observation(
-                    name=f"task_agent.{kind}", type="SPAN", input=data
+                    name=f"task_agent.{kind}", as_type="span", input=data
                 ):
                     pass
             except Exception:  # noqa: BLE001 - 观测失败不影响执行

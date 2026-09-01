@@ -16,7 +16,7 @@ from task_agent.graph import build_agent
 class _ReplanLLM:
     """脚本化 replan：N 个动作后空动作结束；check 前 N 次 false 后 true。"""
 
-    def __init__(self, actions: list[str] = ("动作一", "动作二"), check_turns: int = 2) -> None:
+    def __init__(self, actions: list[str] = ["动作一", "动作二"], check_turns: int = 2) -> None:
         self._actions = list(actions)
         self._replan_calls = 0
         self._check_calls = 0
@@ -112,7 +112,7 @@ def test_random_executor_failures_converge():
     """执行器 40% 概率失败：verify 重试 + check 兜底，最终总能交付且不超步数。"""
     agent = build_agent(
         config=TaskAgentConfig(mode="replan", hitl=False, max_retries=2, max_steps=8),
-        llm_factory=lambda: _ReplanLLM(actions=("a", "b")),
+        llm_factory=lambda: _ReplanLLM(actions=["a", "b"]),
         checkpointer_provider=lambda: None,
         executor=_FlakyExecutor(fail_rate=0.4, seed=7),
     )
@@ -139,7 +139,7 @@ def test_executor_always_fails_still_finishes():
 
 def test_empty_answer_no_infinite_verify_loop():
     """空答案视为失败且 retries 不归零：verify 到上限后放弃，不会无限循环。"""
-    llm = _ReplanLLM(actions=("a",))
+    llm = _ReplanLLM(actions=["a"])
     agent = build_agent(
         config=TaskAgentConfig(mode="replan", hitl=False, max_retries=2, max_steps=4),
         llm_factory=lambda: llm,
@@ -171,7 +171,7 @@ def test_findings_budget_compresses_history():
     """findings_budget=3：执行 5 步后 findings 不超 3 条，历史被压进 findings_summary。"""
     agent = build_agent(
         config=TaskAgentConfig(mode="replan", hitl=False, findings_budget=3, max_steps=8),
-        llm_factory=lambda: _ReplanLLM(actions=("a", "b", "c", "d", "e"), check_turns=5),
+        llm_factory=lambda: _ReplanLLM(actions=["a", "b", "c", "d", "e"], check_turns=5),
         checkpointer_provider=lambda: None,
     )
     result = _run(agent, "目标")
@@ -211,7 +211,7 @@ def test_on_event_hitl_when_enabled_with_checkpointer():
     events: list[tuple[str, dict]] = []
     agent = build_agent(
         config=TaskAgentConfig(mode="replan", hitl=True),
-        llm_factory=lambda: _ReplanLLM(actions=("a",)),
+        llm_factory=lambda: _ReplanLLM(actions=["a"]),
         checkpointer_provider=lambda: mem.InMemorySaver(),
         on_event=lambda kind, data: events.append((kind, data)),
     )
