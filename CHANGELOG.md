@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased（0.1.3 开发中）
+
+- 新能力：JSON 节点结构化输出优先。LLM 可选实现 `JSONLLM.ainvoke_json(prompt, schema=None)`，
+  plan/replan/check/verify/judge/工具调用在 provider 支持时直接消费原生 JSON；
+  未实现/失败自动降级「自由文本 + 容错解析」，且 JSON 路径只尝试一次（避免坏模式
+  重复烧调用）。
+- 变更：提示词统一输出 **JSON 对象**（plan 由裸数组改为 `{"subtasks": [...]}`）；
+  解析层兼容旧裸数组（历史存档/无 JSON 能力 LLM 不受影响）。
+- 重构：JSON schema 与容错解析拆到新模块 `parsing.py`（nodes 只保留节点与 Runtime，
+  tools/judge 不再反向 import 节点模块私有函数）；`memory.tokenize()` 公开供宿主复用。
+- 测试：新增 JSONLLM/llm_out 降级、结构化节点/工具/评估路径与对象格式解析单测，
+  单测总数 87 → 101。
+
 ## 0.1.2（2026-08-30，已发布 PyPI）
 
 - 修复：LLM 空/纯空白响应被误判为“任务已完成”，导致 replan 提前结束、跳过执行。

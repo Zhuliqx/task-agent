@@ -5,7 +5,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/Zhuliqx/task-agent/ci.yml?branch=main&label=CI)](https://github.com/Zhuliqx/task-agent/actions)
 [![License](https://img.shields.io/github/license/Zhuliqx/task-agent)](https://github.com/Zhuliqx/task-agent/blob/main/LICENSE)
 
-> 最后校验：2026-08-30（独立包；宿主集成见 Agentchat 主仓库）
+> 最后校验：2026-09-02（独立包；宿主集成见 Agentchat 主仓库）
 
 > 独立的**长任务自主执行器**：接收模糊复杂目标 → LLM 分解 / 每步重规划 → 循环执行（注入 Executor）→ 结构化交付。
 > 零业务依赖的独立 Python 包；宿主应用通过适配器注入 LLM / Checkpointer / 每步执行器。
@@ -28,6 +28,7 @@
 | 状态治理 | `findings` reducer 增量合并 |
 | 工具调用执行器 | `ToolCallingExecutor` + 内置 calculator/time/random（零依赖） |
 | 跨任务记忆 | 任务结论沉淀与召回（`InMemoryMemory` 或宿主实现 `TaskMemory`） |
+| JSON 结构化输出优先 | LLM 提供可选 `ainvoke_json` 时，plan/replan/check/verify/judge 直接消费 provider 原生 JSON；不支持/失败自动降级文本容错解析 |
 
 ## 运行逻辑
 
@@ -86,6 +87,10 @@ result = await agent.ainvoke({"goal": "..."})     # -> {findings, final_answer, 
 - `TaskAgentConfig`：mode / hitl / max_retries / max_steps / llm_timeout / llm_max_retries /
   findings_budget（findings 保留上限，超限自动压缩历史）；
 - `LLM` / `LLMFactory`：仅需 `async ainvoke(prompt)`；
+- `JSONLLM`（可选能力）：实现 `ainvoke_json(prompt, schema=None) -> dict | None` 即开启
+  provider 原生 JSON 输出（DeepSeek json_object / Ollama format=json / OpenAI 结构化输出），
+  成功返回 dict 直接使用，失败/未实现自动降级到文本容错解析；
+- JSON 节点输出统一为**顶层对象**（plan 为 `{"subtasks": [...]}`，解析兼容旧裸数组）；
 - `CheckpointerProvider`：返回 LangGraph checkpointer 或 None（无状态降级）；
 - `Executor` / `ExecuteRequest(action, source)` / `StepResult(answer)`：每步执行端口；
 - `memory`：可选跨任务记忆（`build_agent(..., memory=...)`）。
@@ -203,10 +208,11 @@ task-agent/
 ├── benchmarks/bench_task_agent.py  # fixed vs replan 基准
 ├── src/task_agent/
 │   ├── config.py      # TaskAgentConfig（运行配置）
-│   ├── llm.py         # LLM 协议 + 文本抽取
+│   ├── llm.py         # LLM / JSONLLM 协议 + llm_out（结构化优先 + 文本兜底）
 │   ├── executor.py    # ExecuteRequest / StepResult / Executor / DefaultExecutor
 │   ├── state.py       # TaskState（findings reducer）
 │   ├── prompts.py     # PLAN/FINAL/REPLAN/CHECK/VERIFY/COMPRESS 提示词
+│   ├── parsing.py     # JSON schema + 容错解析/格式化（节点/工具/评估共用）
 │   ├── judge.py       # 任务级质量评估（LLM-judge，0-1 三指标）
 │   ├── tools.py       # ToolCallingExecutor + 内置工具（零依赖）
 │   ├── memory.py      # TaskMemory / InMemoryMemory（跨任务记忆）
@@ -226,6 +232,7 @@ cd task-agent && pytest -q
 
 覆盖：解析 / 路由 / HITL（含无 checkpointer 降级）/ verify / error_handler / 执行节点 /
 默认执行器 / Time Travel / fixed 全流程 / demo 离线全流程 / 容错混沌注入 / findings 压缩 / 事件流。
+当前 **101 个单测**（含 JSONLLM 结构化路径 / llm_out 降级 / 文本兜底）。
 
 ## 宿主集成（Agentchat 主仓库）
 
