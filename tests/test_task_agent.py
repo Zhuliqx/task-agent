@@ -9,6 +9,7 @@ from langgraph.errors import NodeError
 from langgraph.types import Command
 
 from task_agent import nodes as nodes_mod
+from task_agent import parsing as parsing_mod
 from task_agent.config import TaskAgentConfig
 from task_agent.executor import DefaultExecutor, ExecuteRequest, StepResult
 from task_agent.graph import (
@@ -53,6 +54,24 @@ class _SequenceLLM:
         return SimpleNamespace(content=text)
 
 
+class _JSONLLM:
+    """结构化输出假 LLM：ainvoke_json 返回固定对象；记录文本路径调用。"""
+
+    def __init__(self, data: dict, fallback_text: str = ""):
+        self._data = data
+        self._fallback = fallback_text
+        self.json_calls = 0
+        self.text_calls = 0
+
+    async def ainvoke(self, prompt):
+        self.text_calls += 1
+        return SimpleNamespace(content=self._fallback)
+
+    async def ainvoke_json(self, prompt, schema=None):
+        self.json_calls += 1
+        return self._data
+
+
 class _FakeExecutor:
     """记录调用并返回预设答案的假执行器；可配置抛异常。"""
 
@@ -92,21 +111,32 @@ def _nodes(
 
 
 def test_parse_plan_basic():
-    text = "[{\"id\":\"1\",\"desc\":\"找成立时间\"},{\"id\":\"2\",\"desc\":\"找旗舰产品\"}]"
-    plan = nodes_mod._parse_plan(text)
+    text = (
+        '{"subtasks": [{"id": "1", "desc": "找成立时间"}, '
+        '{"id": "2", "desc": "找旗舰产品"}]}'
+    )
+    plan = parsing_mod.parse_plan(text)
     assert len(plan) == 2
     assert plan[0]["desc"] == "找成立时间"
     assert plan[0]["status"] == "pending"
 
 
+def test_parse_plan_accepts_legacy_array():
+    """旧格式裸数组仍兼容（历史存档/无 JSON 能力的 LLM）。"""
+    text = '[{"id":"1","desc":"找成立时间"},{"id":"2","desc":"找旗舰产品"}]'
+    plan = parsing_mod.parse_plan(text)
+    assert len(plan) == 2
+    assert plan[1]["desc"] == "找旗舰产品"
+
+
 def test_parse_plan_strips_code_fence():
-    text = "```json\n[{\"id\":\"1\",\"desc\":\"任务A\"}]```"
-    plan = nodes_mod._parse_plan(text)
+    text = '```json\n{"subtasks": [{"id": "1", "desc": "任务A"}]}```'
+    plan = parsing_mod.parse_plan(text)
     assert len(plan) == 1 and plan[0]["desc"] == "任务A"
 
 
 def test_parse_plan_invalid_returns_empty():
-    assert nodes_mod._parse_plan("这不是JSON") == []
+    assert parsing_mod.parse_plan("这不是JSON") == []
 
 
 # ---------------- plan_node ----------------
@@ -118,6 +148,63 @@ def test_plan_node_uses_llm():
     assert state["plan"][0]["desc"] == "找公司信息"
     assert state["current_idx"] == 0
     assert state["findings"] == []
+
+
+def test_plan_node_uses_structured_json():
+    """LLM 提供 ainvoke_json → 直接消费对象格式计划，不调文本路径。"""
+    llm = _JSONLLM(
+        {"subtasks": [{"id": "1", "desc": "查资料"}, {"id": "2", "desc": "总结"}]}
+    )
+    nodes = _nodes(llm=llm)
+    state = asyncio.run(nodes["plan_node"]({"goal": "总结公司"}))
+    assert [p["desc"] for p in state["plan"]] == ["查资料", "总结"]
+    assert state["current_idx"] == 0
+    assert llm.json_calls == 1 and llm.text_calls == 0
+
+
+def test_replan_node_structured_json():
+    llm = _JSONLLM({"next_action": "查公司成立年份", "expected_source": "kb"})
+    nodes = _nodes(llm=llm)
+    state = asyncio.run(
+        nodes["replan_node"]({"goal": "g", "step": 0, "findings": []})
+    )
+    assert state["current_action"] == "查公司成立年份"
+    assert state["expected_source"] == "kb"
+    assert llm.json_calls == 1 and llm.text_calls == 0
+
+
+def test_replan_node_structured_empty_action_done():
+    llm = _JSONLLM({"next_action": "", "expected_source": "default"})
+    nodes = _nodes(llm=llm)
+    state = asyncio.run(
+        nodes["replan_node"]({"goal": "g", "step": 1, "findings": []})
+    )
+    assert state["done"] is True and state["current_action"] == ""
+
+
+def test_check_node_structured_json():
+    llm = _JSONLLM({"done": True})
+    nodes = _nodes(llm=llm)
+    state = asyncio.run(
+        nodes["check_node"]({"goal": "g", "step": 1, "findings": []})
+    )
+    assert state["done"] is True
+
+
+def test_verify_node_structured_json():
+    llm = _JSONLLM({"retry": True, "reason": "临时故障"})
+    nodes = _nodes(llm=llm)
+    state = asyncio.run(
+        nodes["verify_node"](
+            {
+                "goal": "g",
+                "current_action": "查X",
+                "findings": ["子任务失败：timeout"],
+                "retries": 0,
+            }
+        )
+    )
+    assert state["should_retry"] is True and state["retries"] == 1
 
 
 def test_plan_node_fallback_on_empty():
@@ -140,26 +227,26 @@ def test_route_final():
 
 
 def test_parse_next_action():
-    action, source = nodes_mod._parse_next_action('{"next_action": "查公司成立年份"}')
+    action, source = parsing_mod.parse_next_action('{"next_action": "查公司成立年份"}')
     assert action == "查公司成立年份" and source == "default"
 
 
 def test_parse_next_action_with_source():
-    action, source = nodes_mod._parse_next_action(
+    action, source = parsing_mod.parse_next_action(
         '{"next_action": "查X", "expected_source": "kb"}'
     )
     assert source == "kb"
 
 
 def test_parse_next_action_unknown_source_default():
-    _, source = nodes_mod._parse_next_action(
+    _, source = parsing_mod.parse_next_action(
         '{"next_action": "查X", "expected_source": "nonsense"}'
     )
     assert source == "default"
 
 
 def test_parse_next_action_empty():
-    action, source = nodes_mod._parse_next_action('{"next_action": ""}')
+    action, source = parsing_mod.parse_next_action('{"next_action": ""}')
     assert action == "" and source == "default"
 
 

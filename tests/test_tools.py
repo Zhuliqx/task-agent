@@ -21,6 +21,19 @@ class _SeqLLM:
         return SimpleNamespace(content='{"answer": "完成"}')
 
 
+class _SeqJSONLLM:
+    """结构化输出假 LLM：ainvoke_json 按顺序返回对象。"""
+
+    def __init__(self, *items: dict) -> None:
+        self._items = list(items)
+
+    async def ainvoke(self, prompt: str) -> Any:
+        return SimpleNamespace(content='{"answer": "文本兜底"}')
+
+    async def ainvoke_json(self, prompt: str, schema=None) -> dict | None:
+        return self._items.pop(0) if self._items else {"answer": "完成"}
+
+
 def _run(executor, action="计算 1+2*3"):
     return asyncio.run(executor(ExecuteRequest(action=action)))
 
@@ -34,6 +47,24 @@ def test_executor_runs_tool_then_answers():
     r = _run(ex)
     assert "7" in r.answer
     assert "[已调用] calculator=7" in r.answer  # 工具轨迹可见
+
+
+def test_executor_structured_json_drives_tool_and_answer():
+    """LLM 提供 ainvoke_json → 工具调用/直答直接走结构化对象。"""
+    llm = _SeqJSONLLM(
+        {"tool": "calculator", "args": {"expression": "1 + 2 * 3"}},
+        {"answer": "结果是 7"},
+    )
+    ex = ToolCallingExecutor(lambda: llm, builtin_tools)
+    r = _run(ex)
+    assert "7" in r.answer
+    assert "[已调用] calculator=7" in r.answer
+
+
+def test_executor_structured_json_direct_answer():
+    llm = _SeqJSONLLM({"answer": "直接回答"})
+    ex = ToolCallingExecutor(lambda: llm, builtin_tools)
+    assert _run(ex).answer == "直接回答"
 
 
 def test_executor_direct_answer():

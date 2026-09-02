@@ -5,7 +5,7 @@ PLAN_PROMPT = """你是任务规划器。把用户目标分解为 2~8 个可独�
 要求：
 1. 每个子任务是一个明确的、可独立完成的问题或动作；
 2. 子任务按执行顺序排列（前面的先做）；
-3. 只输出 JSON 数组，形如：[{{"id": "1", "desc": "..."}}, ...]，不要解释。
+3. 只输出 JSON 对象，形如：{{"subtasks": [{{"id": "1", "desc": "..."}}]}}，不要解释。
 
 历史任务知识（仅作参考，不得编造）：
 {memory}
@@ -34,7 +34,7 @@ REPLAN_PROMPT = """你是自主任务的执行规划器。基于原始目标与�
 - code：计算/代码执行。
 要求：
 1. 公司/产品/内部资料信息优先选 kb，不要联网去查真实企业；
-2. 只输出 JSON：{{"next_action": "具体下一步", "expected_source": "kb|db|web|code|default"}}；
+2. 只输出 JSON 对象：{{"next_action": "具体下一步", "expected_source": "kb|db|web|code|default"}}；
 3. 已无必要动作时把 next_action 设为空字符串。
 
 原始目标：
@@ -47,7 +47,7 @@ REPLAN_PROMPT = """你是自主任务的执行规划器。基于原始目标与�
 {memory}
 """
 CHECK_PROMPT = """你是任务完成度检查员。判断是否已**充分达成**原始目标(可基于已有发现回答)。
-要求：只输出 JSON：{{"done": true/false}}，不要解释。
+要求：只输出 JSON 对象：{{"done": true/false}}，不要解释。
 
 原始目标：
 {goal}
@@ -60,7 +60,7 @@ VERIFY_PROMPT = """你是子任务结果的质检员。上一步子任务**失�
 1. 失败是临时性(网络/超时/工具未就绪/偶发生成错误) → "retry": true；
 2. 失败是确定性(方法本身不可行/信息不存在/违反事实) → "retry": false；
 3. 已重试多次仍失败、换方法成本更高 → "retry": false。
-只输出 JSON：{{"retry": true/false, "reason": "一句话原因"}}，不要解释。
+只输出 JSON 对象：{{"retry": true/false, "reason": "一句话原因"}}，不要解释。
 
 原始目标：
 {goal}
@@ -89,7 +89,7 @@ COMPRESS_PROMPT = """你是任务执行记录的压缩器。把已完成的子�
 """
 
 EVAL_PROMPT = """你是自主任务执行质量的评估员。根据原始目标、执行记录与最终交付，给出质量评分。
-评分维度（每项 0-5 分，只输出 JSON）：
+评分维度（每项 0-5 分，只输出 JSON 对象）：
 - goal_attainment：最终交付在多大程度上达成原始目标（0=完全未达成，5=充分达成）
 - info_completeness：关键信息是否完整（缺失关键数字/结论要扣分）
 - hallucination：交付中是否存在执行记录无法支撑的编造内容（0=无幻觉，5=严重幻觉）
@@ -104,14 +104,14 @@ EVAL_PROMPT = """你是自主任务执行质量的评估员。根据原始目标
 最终交付：
 {final_answer}
 
-只输出 JSON：{{"goal_attainment": 0-5, "info_completeness": 0-5, "hallucination": 0-5, "comment": "..."}}
+只输出 JSON 对象：{{"goal_attainment": 0-5, "info_completeness": 0-5, "hallucination": 0-5, "comment": "..."}}
 """
 
 TOOLCALL_PROMPT = """你是任务执行器。针对当前动作，选择调用工具或直接回答。
 可用工具：
 {tools}
 
-输出 JSON（只输出一个）：
+输出 JSON 对象（只输出一个）：
 - 调用工具：{{"tool": "工具名", "args": {{参数名: 值}}}}
 - 直接回答：{{"answer": "回答内容"}}
 

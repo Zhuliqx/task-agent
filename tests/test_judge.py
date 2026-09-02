@@ -16,6 +16,19 @@ class _JudgeLLM:
         return SimpleNamespace(content=self._content)
 
 
+class _JSONJudgeLLM:
+    """结构化输出假 LLM：ainvoke_json 直接返回评分对象。"""
+
+    def __init__(self, data: dict) -> None:
+        self._data = data
+
+    async def ainvoke(self, prompt: str) -> Any:
+        return SimpleNamespace(content="无法评估")
+
+    async def ainvoke_json(self, prompt: str, schema=None) -> dict | None:
+        return self._data
+
+
 class _BrokenJudgeLLM:
     async def ainvoke(self, prompt: str) -> Any:
         raise RuntimeError("judge 挂了")
@@ -30,6 +43,22 @@ def _judge(llm, goal="目标", findings=None, answer="答案"):
 def test_judge_parses_and_normalizes_scores():
     llm = _JudgeLLM(
         '{"goal_attainment": 5, "info_completeness": 3, "hallucination": 1, "comment": "达成良好"}'
+    )
+    r = _judge(llm)
+    assert r["goal_attainment"] == 1.0
+    assert round(r["info_completeness"], 2) == 0.6
+    assert round(r["hallucination"], 2) == 0.2
+    assert r["comment"] == "达成良好"
+
+
+def test_judge_uses_structured_json():
+    llm = _JSONJudgeLLM(
+        {
+            "goal_attainment": 5,
+            "info_completeness": 3,
+            "hallucination": 1,
+            "comment": "达成良好",
+        }
     )
     r = _judge(llm)
     assert r["goal_attainment"] == 1.0

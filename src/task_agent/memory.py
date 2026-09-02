@@ -13,8 +13,8 @@ class TaskMemory(Protocol):
     async def remember(self, goal: str, summary: str) -> None: ...
 
 
-def _tokens(text: str) -> set[str]:
-    """中文按二元组、英文按词切分（用于简单召回匹配）。"""
+def tokenize(text: str) -> set[str]:
+    """中文按二元组、英文按词切分。"""
     out: set[str] = set()
     for m in re.findall(r"[A-Za-z0-9_]+|[\u4e00-\u9fff]+", text or ""):
         if m.isascii():
@@ -33,8 +33,8 @@ class InMemoryMemory:
         self._items: list[tuple[str, str]] = []
 
     async def recall(self, goal: str) -> list[str]:
-        tokens = _tokens(goal)
-        hits = [s for g, s in self._items if tokens & _tokens(g)]
+        tokens = tokenize(goal)
+        hits = [s for g, s in self._items if tokens & tokenize(g)]
         return hits[-3:]
 
     async def remember(self, goal: str, summary: str) -> None:

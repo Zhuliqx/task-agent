@@ -5,8 +5,8 @@
 """
 from __future__ import annotations
 
-from task_agent.llm import LLM, llm_text
-from task_agent.nodes import _fmt_findings, _jump_json
+from task_agent.llm import LLM, llm_out
+from task_agent.parsing import EVAL_SCHEMA, fmt_findings, jump_json
 from task_agent.prompts import EVAL_PROMPT
 
 
@@ -27,17 +27,16 @@ async def judge_task(
 ) -> dict:
     """评估一次任务执行；返回 {goal_attainment, info_completeness, hallucination, comment}。"""
     try:
-        text = (
-            await llm_text(
-                llm,
-                EVAL_PROMPT.format(
-                    goal=goal,
-                    findings=_fmt_findings(findings) or "（无）",
-                    final_answer=final_answer or "（无）",
-                ),
-            )
-        ).strip()
-        data = _jump_json(text)
+        out = await llm_out(
+            llm,
+            EVAL_PROMPT.format(
+                goal=goal,
+                findings=fmt_findings(findings) or "（无）",
+                final_answer=final_answer or "（无）",
+            ),
+            schema=EVAL_SCHEMA,
+        )
+        data = out if isinstance(out, dict) else jump_json(out or "")
     except Exception:  # noqa: BLE001 - 评估失败不中断基准
         data = {}
     return {

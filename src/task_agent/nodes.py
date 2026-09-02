@@ -11,7 +11,6 @@
 """
 from __future__ import annotations
 
-import json
 from collections.abc import Coroutine
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -20,8 +19,20 @@ from langgraph.types import interrupt
 
 from task_agent.config import TaskAgentConfig
 from task_agent.executor import SOURCE_KEYS, ExecuteRequest, Executor
-from task_agent.llm import LLMFactory, llm_text
+from task_agent.llm import LLMFactory, llm_out, llm_text
 from task_agent.memory import TaskMemory
+from task_agent.parsing import (
+    CHECK_SCHEMA,
+    PLAN_SCHEMA,
+    REPLAN_SCHEMA,
+    VERIFY_SCHEMA,
+    fmt_findings,
+    jump_json,
+    parse_done,
+    parse_next_action,
+    parse_plan,
+    plan_from_dict,
+)
 from task_agent.prompts import (
     CHECK_PROMPT,
     COMPRESS_PROMPT,
@@ -58,11 +69,13 @@ def make_nodes(runtime: Runtime) -> dict[str, Node]:
 
     async def plan_node(state: dict) -> dict:
         mem = await _memory_ctx(runtime, state["goal"])
-        plan = _parse_plan(
-            await llm_text(
-                runtime.llm_factory(),
-                PLAN_PROMPT.format(goal=state["goal"], memory=mem),
-            )
+        out = await llm_out(
+            runtime.llm_factory(),
+            PLAN_PROMPT.format(goal=state["goal"], memory=mem),
+            schema=PLAN_SCHEMA,
+        )
+        plan = (
+            plan_from_dict(out) if isinstance(out, dict) else parse_plan(out or "")
         )
         fallback = False
         if not plan:
@@ -134,15 +147,22 @@ def make_nodes(runtime: Runtime) -> dict[str, Node]:
         # 避免上游 LLM 偶发异常被误判为"任务已完成"而提前结束。
         action, source = "", "default"
         for _ in range(config.replan_retries + 1):
-            raw = await llm_text(
+            out = await llm_out(
                 runtime.llm_factory(),
                 REPLAN_PROMPT.format(
                     goal=goal,
-                    findings=_fmt_findings(findings) or "（尚无）",
+                    findings=fmt_findings(findings) or "（尚无）",
                     memory=mem,
                 ),
+                schema=REPLAN_SCHEMA,
             )
-            action, source = _parse_next_action(raw)
+            if isinstance(out, dict):
+                action = str(out.get("next_action") or "").strip()
+                source = str(out.get("expected_source") or "").strip().lower()
+                if source not in SOURCE_KEYS:
+                    source = "default"
+            else:
+                action, source = parse_next_action(out or "")
             if action:
                 break
         if not action:
@@ -186,13 +206,17 @@ def make_nodes(runtime: Runtime) -> dict[str, Node]:
             return {"done": True}
         goal = state["goal"]
         findings = state.get("findings") or []
-        done = _parse_done(
-            await llm_text(
-                runtime.llm_factory(),
-                CHECK_PROMPT.format(
-                    goal=goal, findings=_fmt_findings(findings) or "（尚无）"
-                ),
-            )
+        out = await llm_out(
+            runtime.llm_factory(),
+            CHECK_PROMPT.format(
+                goal=goal, findings=fmt_findings(findings) or "（尚无）"
+            ),
+            schema=CHECK_SCHEMA,
+        )
+        done = (
+            bool(out.get("done", False))
+            if isinstance(out, dict)
+            else parse_done(out or "")
         )
         runtime.emit("check", {"done": done, "step": step})
         return {"done": done}
@@ -205,17 +229,17 @@ def make_nodes(runtime: Runtime) -> dict[str, Node]:
         retries = int(state.get("retries") or 0)
         if retries >= config.max_retries:
             return {"should_retry": False, "retries": retries}
-        data = _jump_json(
-            await llm_text(
-                runtime.llm_factory(),
-                VERIFY_PROMPT.format(
-                    goal=goal,
-                    action=action,
-                    finding=finding,
-                    findings=_fmt_findings(findings) or "（无）",
-                ),
-            )
+        out = await llm_out(
+            runtime.llm_factory(),
+            VERIFY_PROMPT.format(
+                goal=goal,
+                action=action,
+                finding=finding,
+                findings=fmt_findings(findings) or "（无）",
+            ),
+            schema=VERIFY_SCHEMA,
         )
+        data = out if isinstance(out, dict) else jump_json(out or "")
         retry = bool(data.get("retry", False))
         runtime.emit("verify", {"retry": retry, "retries": retries + 1 if retry else retries})
         if retry:
@@ -270,40 +294,6 @@ def make_nodes(runtime: Runtime) -> dict[str, Node]:
     }
 
 
-# ---------------- 纯函数辅助（便于单测） ----------------
-
-
-def _parse_plan(text: str) -> list[dict]:
-    """从 LLM 输出解析子任务数组；失败返回空（由下游标记为空计划）。"""
-    s = text.strip()
-    if s.startswith("```"):
-        s = "\n".join(l for l in s.splitlines() if not l.strip().startswith("```"))
-    try:
-        begin, end = s.index("["), s.rindex("]")
-        data = json.loads(s[begin : end + 1])
-    except (ValueError, json.JSONDecodeError):
-        return []
-    out = []
-    for i, item in enumerate(data or []):
-        if isinstance(item, dict) and item.get("desc"):
-            out.append(
-                {
-                    "id": str(item.get("id") or i + 1),
-                    "desc": item["desc"],
-                    "status": "pending",
-                    "result": "",
-                }
-            )
-    return out
-
-
-def _fmt_findings(findings: list[str]) -> str:
-    """把结果列表格式化为 replan/check 的上下文文本(截断)。"""
-    return "\n\n".join(
-        f"[{i + 1}] {f[:400]}" for i, f in enumerate(findings or [])
-    )
-
-
 async def _compress_findings(
     runtime: Runtime, findings: list[str], summary: str
 ) -> tuple[list[str], str]:
@@ -319,7 +309,7 @@ async def _compress_findings(
                 runtime.llm_factory(),
                 COMPRESS_PROMPT.format(
                     summary=summary or "（无）",
-                    findings=_fmt_findings(older),
+                    findings=fmt_findings(older),
                 ),
             )
         ).strip()
@@ -352,30 +342,6 @@ async def _memory_ctx(runtime: Runtime, goal: str) -> str:
     except Exception:  # noqa: BLE001 - 记忆不可用不影响执行
         return "（无）"
     return "\n".join(f"- {s}" for s in items) or "（无）"
-
-
-def _jump_json(text: str) -> dict:
-    """剥离代码围栏后提取第一个 JSON 对象。"""
-    s = (text or "").strip()
-    if s.startswith("```"):
-        s = "\n".join(l for l in s.splitlines() if not l.strip().startswith("```"))
-    try:
-        begin, end = s.index("{"), s.rindex("}")
-        data = json.loads(s[begin : end + 1])
-        return data if isinstance(data, dict) else {}
-    except (ValueError, json.JSONDecodeError):
-        return {}
-
-
-def _parse_next_action(text: str) -> tuple[str, str]:
-    data = _jump_json(text)
-    action = str(data.get("next_action", "") or "").strip()
-    source = str(data.get("expected_source", "") or "").strip().lower()
-    return action, source if source in SOURCE_KEYS else "default"
-
-
-def _parse_done(text: str) -> bool:
-    return bool(_jump_json(text).get("done", False))
 
 
 def _is_failed_finding(finding: str) -> bool:

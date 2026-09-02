@@ -7,7 +7,7 @@ from typing import Any
 
 from task_agent.config import TaskAgentConfig
 from task_agent.graph import build_agent
-from task_agent.memory import InMemoryMemory, _tokens
+from task_agent.memory import InMemoryMemory, tokenize
 
 
 class _RecordingLLM:
@@ -47,7 +47,7 @@ def test_in_memory_dedup_by_goal():
 
 
 def test_tokens_splits_chinese_and_english():
-    t = _tokens("公司成立于2020年 RAG")
+    t = tokenize("公司成立于2020年 RAG")
     assert "公司" in t and "成立" in t and "2020" in t and "rag" in t
 
 

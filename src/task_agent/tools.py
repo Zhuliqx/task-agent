@@ -10,8 +10,8 @@ from datetime import datetime, timezone
 from typing import Any, Callable, cast
 
 from task_agent.executor import ExecuteRequest, StepResult
-from task_agent.llm import LLMFactory, llm_text
-from task_agent.nodes import _jump_json
+from task_agent.llm import LLMFactory, llm_out
+from task_agent.parsing import jump_json
 from task_agent.prompts import TOOLCALL_PROMPT
 
 
@@ -122,16 +122,18 @@ class ToolCallingExecutor:
         action = request.action
         trace: list[str] = []
         for _ in range(self.max_tool_calls):
-            resp = (
-                await llm_text(
-                    self._llm_factory(),
-                    TOOLCALL_PROMPT.format(tools=self._tool_desc(), action=action),
-                )
-            ).strip()
-            data = _jump_json(resp)
-            if not data:
-                # LLM 未按 JSON 格式输出 → 视为直接回答（避免误报工具错误）
-                return StepResult(answer=resp or "（无输出）")
+            out = await llm_out(
+                self._llm_factory(),
+                TOOLCALL_PROMPT.format(tools=self._tool_desc(), action=action),
+            )
+            if isinstance(out, dict):
+                data = out
+            else:
+                resp = (out or "").strip()
+                data = jump_json(resp)
+                if not data:
+                    # LLM 未按 JSON 格式输出 → 视为直接回答（避免误报工具错误）
+                    return StepResult(answer=resp or "（无输出）")
             if data.get("answer") is not None:
                 text = str(data["answer"]).strip()
                 if trace:
